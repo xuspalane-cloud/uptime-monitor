@@ -82,4 +82,9 @@ if (process.env.GITHUB_STEP_SUMMARY) {
   for (const r of results) lines.push(`| ${r.name} | ${r.ok ? 'PASS' : 'FAIL'} | ${r.detail.replace(/\|/g, '/')} |`);
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
 }
+
+// Result file read by build-status-page.mjs. Contains no secrets: only check names, pass/fail and HTTP timings.
+const fs = await import('node:fs');
+fs.writeFileSync('status.json', JSON.stringify({ checkedAt: at, overall: failed.length === 0 ? 'ok' : 'degraded', checks: results }, null, 2) + '\n');
+
 process.exit(failed.length === 0 ? 0 : 1);
