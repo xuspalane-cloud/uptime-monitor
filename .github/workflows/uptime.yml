@@ -1,0 +1,48 @@
+name: Uptime monitor
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: uptime-monitor
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run uptime checks
+        run: node check.mjs
+      - name: Raise or update alert issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create uptime-alert --color d93f0b --description "Automatic uptime monitor alert" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || true
+          at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          body="The XusPalane Cloud uptime check FAILED at ${at} (UTC). Run log: ${run_url}"
+          n=$(gh issue list --state open --label uptime-alert --repo "$GITHUB_REPOSITORY" --json number --jq '.[0].number')
+          if [ -n "$n" ]; then
+            gh issue comment "$n" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "Uptime check failing since ${at}" --label uptime-alert --body "$body"
+          fi
+      - name: Clear alert issue after recovery
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh issue list --state open --label uptime-alert --repo "$GITHUB_REPOSITORY" --json number --jq '.[0].number')
+          if [ -n "$n" ]; then
+            gh issue comment "$n" --repo "$GITHUB_REPOSITORY" --body "Recovered: the uptime check passed again at $(date -u +%Y-%m-%dT%H:%M:%SZ) (UTC)."
+            gh issue close "$n" --repo "$GITHUB_REPOSITORY"
+          fi
